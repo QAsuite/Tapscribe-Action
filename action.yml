@@ -1,0 +1,143 @@
+name: Tapscribe Run
+description: Run Tapscribe tests (Android apps and websites) from a workflow, and pass or fail the job with the result.
+author: Tapscribe
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  server:
+    description: Your Tapscribe address, e.g. https://app.tapscribe.qasuite.org or your company's own server.
+    required: true
+  token:
+    description: A CI token from the project's CI tokens page ("Start and report runs" and "Read run results"). Pass it as a secret.
+    required: true
+  project:
+    description: The project key, as in the project's address in Tapscribe.
+    required: true
+  suite:
+    description: The suite to run, by name or id.
+    required: false
+  tests:
+    description: Tests to run, by name or id, one per line (instead of, or narrowing, the suite).
+    required: false
+  run-id:
+    description: Instead of starting a run, wait for this one (e.g. one a runner in this job is taking).
+    required: false
+  apk:
+    description: An app build (.apk) to upload first and run on.
+    required: false
+  build-id:
+    description: Run on a build uploaded earlier (its id).
+    required: false
+  latest-build:
+    description: "true: run on the newest uploaded build."
+    required: false
+    default: "false"
+  channel:
+    description: The build channel to upload to, or take the newest build from.
+    required: false
+  pool:
+    description: Only devices of runners in this pool, e.g. lab or github.
+    required: false
+  serial:
+    description: Only this device.
+    required: false
+  browser:
+    description: "Web tests: cloud, or a computer's runner id. Default: the suite's own choice."
+    required: false
+  engine:
+    description: "Web tests: chrome, firefox or webkit."
+    required: false
+  screen:
+    description: "Web tests: a screen such as desktop, tablet, iphone, android or 1024x768. Default: each test's own."
+    required: false
+  variables:
+    description: Values for this run only, one NAME=VALUE per line. A line with just NAME takes the value from the environment.
+    required: false
+  priority:
+    description: -10 to 10; higher goes first in the queue.
+    required: false
+    default: "0"
+  wait:
+    description: "false: start the run and move on (no result, no comment)."
+    required: false
+    default: "true"
+  timeout:
+    description: Seconds to wait for the result before stopping the run.
+    required: false
+    default: "3600"
+  comment-on-pr:
+    description: "On pull requests: failures (comment when the run fails, and keep that comment up to date), always, or never."
+    required: false
+    default: failures
+  upload-results:
+    description: "true: keep the JUnit XML and the full result (JSON) as a workflow artifact."
+    required: false
+    default: "true"
+  github-token:
+    description: 'For pull request comments. The workflow needs "permissions: pull-requests: write".'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  run-id:
+    description: The Tapscribe run's id.
+    value: ${{ steps.run.outputs.run_id }}
+  run-url:
+    description: The run's page in Tapscribe, with every step's screenshot.
+    value: ${{ steps.run.outputs.run_url }}
+  status:
+    description: passed, failed, stopped, interrupted or timed out (empty with wait false).
+    value: ${{ steps.run.outputs.status }}
+  tests:
+    description: How many tests ran.
+    value: ${{ steps.run.outputs.tests }}
+  failed:
+    description: How many failed.
+    value: ${{ steps.run.outputs.failed }}
+  junit:
+    description: The JUnit XML file, for test-report actions.
+    value: ${{ steps.run.outputs.junit }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      # every input goes in through the environment, never into the command line, so no value can run as a command
+      env:
+        TS_SERVER: ${{ inputs.server }}
+        TS_TOKEN: ${{ inputs.token }}
+        TS_PROJECT: ${{ inputs.project }}
+        TS_SUITE: ${{ inputs.suite }}
+        TS_TESTS: ${{ inputs.tests }}
+        TS_RUN_ID: ${{ inputs.run-id }}
+        TS_APK: ${{ inputs.apk }}
+        TS_BUILD_ID: ${{ inputs.build-id }}
+        TS_LATEST_BUILD: ${{ inputs.latest-build }}
+        TS_CHANNEL: ${{ inputs.channel }}
+        TS_POOL: ${{ inputs.pool }}
+        TS_SERIAL: ${{ inputs.serial }}
+        TS_BROWSER: ${{ inputs.browser }}
+        TS_ENGINE: ${{ inputs.engine }}
+        TS_SCREEN: ${{ inputs.screen }}
+        TS_VARIABLES: ${{ inputs.variables }}
+        TS_PRIORITY: ${{ inputs.priority }}
+        TS_WAIT: ${{ inputs.wait }}
+        TS_TIMEOUT: ${{ inputs.timeout }}
+        TS_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
+        TS_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        PY="$(command -v python3 || command -v python || true)"
+        if [ -z "$PY" ]; then echo "::error title=Tapscribe::This runner has no Python 3; add actions/setup-python before this step."; exit 2; fi
+        "$PY" "$GITHUB_ACTION_PATH/action.py"
+
+    - if: always() && inputs.upload-results == 'true' && steps.run.outputs.artifact != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.run.outputs.artifact }}
+        path: |
+          ${{ steps.run.outputs.junit }}
+          ${{ steps.run.outputs.result }}
+        if-no-files-found: ignore
