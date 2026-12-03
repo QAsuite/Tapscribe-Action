@@ -53,7 +53,7 @@ jobs:
   tapscribe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./gradlew assembleRelease
       - uses: QAsuite/Tapscribe-Action@v1
         with:
